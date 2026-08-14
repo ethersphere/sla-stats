@@ -2,6 +2,7 @@
 interface Props {
 	title: string;
     description: string;
+    updated?: string | null;
     cards: {
         id: string;
         type?: 'percentage' | 'number';
@@ -11,6 +12,7 @@ interface Props {
         tooltip?: string;
         unit?: string;
         gradient?: string;
+        note?: string;
     }[];
     graphs: {
         id: string;
@@ -21,17 +23,20 @@ interface Props {
     }[];
 }
 
-const { title, description, cards, graphs } = Astro.props;
+const { title, description, updated, cards, graphs } = Astro.props;
 ---
 <div>
     <div class="sm:grid sm:grid-cols-2 lg:grid-cols-12 gap-[22px]">
         <h2 class="lg:col-span-7 text-2xl font-bold">{title}</h2>
         <div class="col-span-7 mt-4 sm:mt-0 text-balance" set:html={description}></div>
+        {updated && (
+            <div class="col-span-7 mt-4 text-xs text-[#8B909A]">Data as of {updated}</div>
+        )}
     </div>
 
     {cards.length > 0 && (
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-[22px] my-12 sm:my-16">
-            {cards.map(({id, title, type = "percentage", value, unit = "%", color, tooltip = false}, index) => (
+            {cards.map(({id, title, type = "percentage", value, unit = "%", color, tooltip = false, note = false}, index) => (
                 <div class={`relative${(cards.length === 2 && index === 1 ? " lg:col-start-3" : "")}`}>
                     {type === "percentage" && (
                         <div class="relative rounded-full aspect-square bg-[#2D3843]/60 p-[14px] flex flex-col items-center justify-center text-center font-bold border-8 border-[#2D3843]">
@@ -68,6 +73,10 @@ const { title, description, cards, graphs } = Astro.props;
                                 )}
                             </div>
                         </div>
+                    )}
+
+                    {note !== false && (
+                        <div class="mt-3 text-center text-xs leading-[17px] text-[#8B909A]">{note}</div>
                     )}
                 </div>
             ))}
