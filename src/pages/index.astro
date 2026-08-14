@@ -8,6 +8,7 @@ type DataPoint = [string, number];
 
 interface ApiMetric {
     values: DataPoint[];
+    lastUpdated?: string;
 }
 
 // Fetch data from the API
@@ -43,6 +44,34 @@ function aggregateDataByDay(values: DataPoint[]): DataPoint[] {
     return aggregated;
 }
 
+// When was a metric last written? Prefer the backend's `lastUpdated` field and fall back to the
+// newest sample timestamp, so the page still reports an age against API responses that predate
+// that field.
+function metricUpdatedAt(metric: ApiMetric | undefined): Date | null {
+    const raw = metric?.lastUpdated ?? metric?.values?.[metric.values.length - 1]?.[0];
+    if (!raw) {
+        return null;
+    }
+    const date = new Date(raw);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+// A section is only as fresh as its stalest metric, so report the oldest of them rather than
+// letting a healthy number vouch for a stalled one sitting next to it.
+function sectionUpdatedAt(metrics: (ApiMetric | undefined)[]): string | null {
+    const times = metrics
+        .map(metricUpdatedAt)
+        .filter((date): date is Date => date !== null)
+        .map((date) => date.getTime());
+
+    if (times.length === 0) {
+        return null;
+    }
+
+    // Rendered at build time, so format explicitly in UTC rather than the builder's locale.
+    return new Date(Math.min(...times)).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+}
+
 // Safely access data using optional chaining (?.) and the nullish coalescing operator (??)
 const safeGetValues = (metric: ApiMetric | undefined) => metric?.values ?? [];
 
@@ -65,6 +94,22 @@ const chunkRetrievalRate24hGraph = aggregateDataByDay(chunk_retrieval_rate_24h_v
 const fileRetrievalRate24hGraph = aggregateDataByDay(file_retrieval_rate_24h_values).slice(-graphLookbackDays);
 const chunkRetrievalDuration24hGraph = aggregateDataByDay(chunk_retrieval_duration_24h_values).slice(-graphLookbackDays);
 const fileDownloadSpeed24hGraph = aggregateDataByDay(file_download_speed_24h_values).slice(-graphLookbackDays);
+
+// Freshness per section. Collections are updated independently, so one can stall while the
+// others keep moving -- without this, a stalled source looks identical to a healthy one.
+const availabilityUpdated = sectionUpdatedAt([
+    apiData.download_success_24h,
+    apiData.download_success_all_time,
+    apiData.upload_success_24h,
+    apiData.upload_success_all_time,
+]);
+const durabilityUpdated = sectionUpdatedAt([apiData.chunk_retrieval_rate_24h, apiData.file_retrieval_rate_24h]);
+const latencyUpdated = sectionUpdatedAt([
+    apiData.chunk_retrieval_duration_24h,
+    apiData.chunk_retrieval_duration_all_time,
+    apiData.file_download_speed_24h,
+    apiData.file_download_speed_all_time,
+]);
 ---
 
 <Layout title="Swarm Dashboard">
@@ -84,6 +129,7 @@ const fileDownloadSpeed24hGraph = aggregateDataByDay(file_download_speed_24h_val
 				<Block
 					title="Network Availability"
 					description={`Network reliability as measured by upload and download success rates accross all <a href="https://docs.ethswarm.org/docs/concepts/DISC/neighborhoods" target="_blank">neighborhoods</a> without respect to long-term retrievability.`}
+					updated={availabilityUpdated}
 					cards={[
 						{
 							id: 'download_success_24',
@@ -138,6 +184,7 @@ const fileDownloadSpeed24hGraph = aggregateDataByDay(file_download_speed_24h_val
 				<Block
 					title="Data Durability"
 					description={`The retrievability of both chunks and large files over extended time periods.`}
+					updated={durabilityUpdated}
 					cards={[
 						{
 							id: 'chunk_retrieval_rate_24',
@@ -176,6 +223,7 @@ const fileDownloadSpeed24hGraph = aggregateDataByDay(file_download_speed_24h_val
 				<Block
 					title="Latency"
 					description={`Network response time and download speeds for both single chunks and large files.`}
+					updated={latencyUpdated}
 					cards={[
 						{
 							id: 'chunk_retrieval_duration_24',
