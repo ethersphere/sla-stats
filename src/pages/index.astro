@@ -72,6 +72,16 @@ function sectionUpdatedAt(metrics: (ApiMetric | undefined)[]): string | null {
     return new Date(Math.min(...times)).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 }
 
+// The availability gauges read 99.99-100 % almost permanently, so the headline number hides
+// every incident. Surface the worst day within the same window the trend graph already plots.
+function lowPointNote(graph: DataPoint[], days: number): string | undefined {
+    if (graph.length === 0) {
+        return undefined;
+    }
+    const low = graph.reduce((min, [, value]) => Math.min(min, value), Infinity);
+    return `Lowest day in ${days}d: ${round(low)} %`;
+}
+
 // Safely access data using optional chaining (?.) and the nullish coalescing operator (??)
 const safeGetValues = (metric: ApiMetric | undefined) => metric?.values ?? [];
 
@@ -110,6 +120,12 @@ const latencyUpdated = sectionUpdatedAt([
     apiData.file_download_speed_24h,
     apiData.file_download_speed_all_time,
 ]);
+
+// Worst day behind each near-100 % gauge, over the window its trend graph plots.
+const downloadSuccess24hLow = lowPointNote(downloadSuccess24hGraph, graphLookbackDays);
+const uploadSuccess24hLow = lowPointNote(uploadSuccess24hGraph, graphLookbackDays);
+const chunkRetrievalRate24hLow = lowPointNote(chunkRetrievalRate24hGraph, graphLookbackDays);
+const fileRetrievalRate24hLow = lowPointNote(fileRetrievalRate24hGraph, graphLookbackDays);
 ---
 
 <Layout title="Swarm Dashboard">
@@ -138,11 +154,12 @@ const latencyUpdated = sectionUpdatedAt([
 							color: '#00CA8E',
 							gradient: '00CA8E',
 							value: download_success_24h_values.length > 0 ? round(download_success_24h_values[download_success_24h_values.length - 1][1]) : 0,
+							note: downloadSuccess24hLow,
 						},
 						{
 							id: 'download_success_all',
 							title: 'All Time Neighborhood Download Availability Rate',
-							tooltip: 'Overall percentage of successful downloads across all neighborhoods since the start of data tracking, computed over the entire data history.',
+							tooltip: 'Overall percentage of successful downloads across all neighborhoods since the start of data tracking, computed over the entire data history. Because it averages the whole history, including earlier periods when the network behaved differently, it moves slowly and can differ from the 24 hour figure — the 24 hour value is the better indicator of current performance.',
 							color: '#00CA8E',
 							gradient: 'green',
 							value: download_success_all_time_values.length > 0 ? round(download_success_all_time_values[download_success_all_time_values.length - 1][1]) : 0,
@@ -154,11 +171,12 @@ const latencyUpdated = sectionUpdatedAt([
 							color: '#4971FF',
 							gradient: 'blue',
 							value: upload_success_24h_values.length > 0 ? round(upload_success_24h_values[upload_success_24h_values.length - 1][1]) : 0,
+							note: uploadSuccess24hLow,
 						},
 						{
 							id: 'upload_success_all',
 							title: 'All Time Neighborhood Upload Availability Rate',
-							tooltip: 'Cumulative percentage of successful uploads across all neighborhoods since data collection began, calculated over the entire period.',
+							tooltip: 'Cumulative percentage of successful uploads across all neighborhoods since data collection began, calculated over the entire period. Because it averages the whole history, including earlier periods when the network behaved differently, it moves slowly and can differ from the 24 hour figure — the 24 hour value is the better indicator of current performance.',
 							color: '#4971FF',
 							gradient: 'blue',
 							value: upload_success_all_time_values.length > 0 ? round(upload_success_all_time_values[upload_success_all_time_values.length - 1][1], 2) : 0,
@@ -193,6 +211,7 @@ const latencyUpdated = sectionUpdatedAt([
 							color: '#BF38FF',
 							gradient: 'magnetos',
 							value: chunk_retrieval_rate_24h_values.length > 0 ? round(chunk_retrieval_rate_24h_values[chunk_retrieval_rate_24h_values.length - 1][1]) : 0,
+							note: chunkRetrievalRate24hLow,
 						},
 						{
 							id: 'file_retrieval_rate_24',
@@ -201,6 +220,7 @@ const latencyUpdated = sectionUpdatedAt([
 							color: '#8D46FF',
 							gradient: 'candy-grape-fizz',
 							value: file_retrieval_rate_24h_values.length > 0 ? round(file_retrieval_rate_24h_values[file_retrieval_rate_24h_values.length - 1][1]) : 0,
+							note: fileRetrievalRate24hLow,
 						},
 					]}
 					graphs={[
@@ -239,7 +259,7 @@ const latencyUpdated = sectionUpdatedAt([
 							id: 'chunk_retrieval_duration_all',
 							type: "number",
 							title: 'All Time Average Chunk Retrieval Time',
-							tooltip: 'Displays the long-term average time for chunk retrieval, in milliseconds, taking into account the entire period of data collection.',
+							tooltip: 'Displays the long-term average time for chunk retrieval, in milliseconds, taking into account the entire period of data collection. Because it averages the whole history, including earlier periods when the network behaved differently, it moves slowly and can differ from the 24 hour figure — the 24 hour value is the better indicator of current performance.',
 							color: '#45E5E7',
 							gradient: 'near-moon',
 							unit: 'ms',
@@ -259,7 +279,7 @@ const latencyUpdated = sectionUpdatedAt([
 							id: "file_download_speed_all",
 							type: "number",
 							title: 'All Time Average Download Speed of Large Files',
-							tooltip: 'Indicates the cumulative average download speed of large files, in MiB/s, calculated over the entire data collection period.',
+							tooltip: 'Indicates the cumulative average download speed of large files, in MiB/s, calculated over the entire data collection period. Because it averages the whole history, including earlier periods when the network was substantially slower, it lags recent performance and reads well below the 24 hour figure — the 24 hour value is the better indicator of current speed.',
 							color: '#5AD2FE',
 							gradient: 'thors-thunder',
 							unit: 'MiB/s',
